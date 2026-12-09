@@ -1,0 +1,35 @@
+name: Ядро
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - calculator.html
+
+permissions:
+  contents: write
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Сборка ядра
+        run: python3 core/build.py calculator.html
+      - name: Проверка
+        run: node core/test.js
+      - name: Архив
+        run: |
+          cd core
+          zip -q ../calc-core.zip calc-core.js README.md test.js build.py shim.js api.js
+      - name: Релиз «Ядро»
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete core --cleanup-tag --yes || true
+          gh release create core core/calc-core.js core/README.md calc-core.zip \
+            --title "Ядро" \
+            --notes "Ядро калькулятора, собрано из calculator.html (${GITHUB_SHA::7})."
