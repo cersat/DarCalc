@@ -1249,7 +1249,21 @@
 	}
 	function nAbs(a) { if (a.t === 'num') return num(fAbs(a.v)); return { t: 'abs', a: a }; }
 	function nFact(a) { if (a.t === 'num') return num(fFactorial(a.v)); return { t: 'fact', a: a }; }
-	function nMod(a, b) { if (a.t === 'num' && b.t === 'num') return num(fMod(a.v, b.v)); return { t: 'mod', a: a, b: b }; }
+	// "//" works on whole numbers, so 8*n // 8, (4n+8) // 4 and the like are always 0: every term is a whole multiple of the divisor
+	function isWholeMultiple(node, m) {
+		switch (node.t) {
+			case 'num': return node.v.d === 1n && node.v.n % m === 0n;
+			case 'neg': return isWholeMultiple(node.a, m);
+			case 'add': case 'sub': return isWholeMultiple(node.a, m) && isWholeMultiple(node.b, m);
+			case 'mul': return isWholeMultiple(node.a, m) || isWholeMultiple(node.b, m);
+			default: return false;
+		}
+	}
+	function nMod(a, b) {
+		if (a.t === 'num' && b.t === 'num') return num(fMod(a.v, b.v));
+		if (b.t === 'num' && b.v.d === 1n && b.v.n !== 0n && isWholeMultiple(a, b.v.n)) return num(fracFromInt(0));
+		return { t: 'mod', a: a, b: b };
+	}
 
 	// ===== functions (sin cos tan ctg asin acos atan ln lg log) and the n-th root  n√a =====
 	// Table angles (multiples of 15°) and rational logs stay exact; everything else is kept as a
@@ -2051,6 +2065,12 @@
 				nextTok();
 				const rhs = parseExpr();
 				branches = crossCombine(branches, rhs, (l, r) => {
+					// 8x // 8: every coefficient is a whole multiple of the divisor, so for a whole x the remainder is always 0
+					if (!pIsConst(l) && pIsConst(r)) {
+						const m = pTrim(r)[0];
+						const lt = pTrim(l);
+						if (m.t === 'num' && m.v.d === 1n && m.v.n !== 0n && lt.every(c => c.t === 'num' && c.v.d === 1n && c.v.n % m.v.n === 0n)) return [num(fracFromInt(0))];
+					}
 					if (!pIsConst(l) || !pIsConst(r)) throw new Error('needs-search');
 					return [nMod(pTrim(l)[0], pTrim(r)[0])];
 				});
